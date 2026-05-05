@@ -783,11 +783,12 @@
         };
 
         const Accounts = () => {
-            const { accounts, addAccount, editAccount, removeAccount } = useData();
+            const { accounts, addAccount, editAccount, removeAccount, dataLoading } = useData();
             const { showToast } = useToast();
             const [isModalOpen, setIsModalOpen] = useState(false);
             const [editingAccount, setEditingAccount] = useState(null);
             const [formData, setFormData] = useState({ name: '', type: 'bank', initialBalance: '' });
+            const [isConnecting, setIsConnecting] = useState(false);
 
             const openAdd = () => { setEditingAccount(null); setFormData({ name: '', type: 'bank', initialBalance: '' }); setIsModalOpen(true); };
             const openEdit = (acc) => { setEditingAccount(acc); setFormData({ name: acc.name, type: acc.type, initialBalance: acc.initialBalance }); setIsModalOpen(true); };
@@ -808,18 +809,54 @@
                 }
             };
 
+            const connectBank = async () => {
+                setIsConnecting(true);
+                showToast("Connecting securely to bank...", "info");
+                try {
+                    // Step 1: Get Link Token from Java Backend
+                    const linkRes = await fetch("http://localhost:8080/api/bank/create-link-token", { method: "POST" });
+                    const linkData = await linkRes.json();
+                    
+                    // Step 2: Simulate Plaid UI Flow
+                    setTimeout(async () => {
+                        // Step 3: Send Public Token to Java Backend
+                        const exchangeRes = await fetch("http://localhost:8080/api/bank/exchange-public-token", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ public_token: "public-sandbox-mock-123" })
+                        });
+                        const exchangeData = await exchangeRes.json();
+                        showToast(exchangeData.message, "success");
+                        setIsConnecting(false);
+                        
+                        // Wait a moment and refresh page to show synced data
+                        setTimeout(() => window.location.reload(), 1500);
+                    }, 2000);
+                    
+                } catch (err) {
+                    showToast("Failed to connect to Java backend. Is it running on port 8080?", "error");
+                    setIsConnecting(false);
+                }
+            };
+
             return (
                 <div className="space-y-6">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                         <h1 className="text-2xl font-bold dark:text-white">Accounts</h1>
-                        <Button onClick={openAdd}><Icons.Plus /> Add Account</Button>
+                        <div className="flex gap-2 w-full sm:w-auto">
+                            <Button onClick={connectBank} variant="secondary" className="flex-1 sm:flex-none border border-primary-500/30 dark:border-primary-400/30" disabled={isConnecting}>
+                                {isConnecting ? <div className="w-4 h-4 border-2 border-gray-500 border-t-transparent rounded-full animate-spin"></div> : <Icons.Tag />} 
+                                {isConnecting ? 'Connecting...' : 'Connect Bank (Java API)'}
+                            </Button>
+                            <Button onClick={openAdd} className="flex-1 sm:flex-none"><Icons.Plus /> Add Manual</Button>
+                        </div>
                     </div>
 
-                    {accounts.length === 0 ? (
+                    {dataLoading ? <Skeleton className="h-32 w-full" /> : accounts.length === 0 ? (
                         <Card className="text-center py-12">
                             <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4 text-gray-400"><Icons.CreditCard /></div>
                             <h3 className="text-lg font-medium dark:text-white">No accounts found</h3>
-                            <p className="text-gray-500 dark:text-gray-400 mt-2">Add your first bank or cash account to start tracking.</p>
+                            <p className="text-gray-500 dark:text-gray-400 mt-2">Add a manual account or connect your real bank via the API.</p>
                         </Card>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
